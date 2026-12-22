@@ -68,21 +68,25 @@ The production MVP is deployed in subscription resource group `songcollector-pro
 | --- | --- |
 | Static Web Apps | `songcollector527176`, Free SKU, `calm-flower-078db380f.7.azurestaticapps.net` |
 | Managed Functions API | Node 22, code-based v4 registration, same-origin `/api` routes |
-| Cosmos DB | `songcollector527176`, NoSQL Serverless, East US 2, Session consistency, local periodic backup redundancy |
+| Cosmos DB | `songcollector527176`, NoSQL Serverless, single region (East US 2), Session consistency, local periodic backup redundancy |
 | Cosmos data | Database `SongCollector`, container `items`, partition key `/partitionKey` |
 | Application Insights | `songcollector527176-ai`, workspace-based, 25% request sampling |
 | Log Analytics | `songcollector527176-law`, 30-day retention, 0.023 GB/day ingestion quota |
 | Cost budget | `songcollector-15-monthly`, $15/month, production resource-group filter |
 
-The checked-in workflow `.github/workflows/azure-static-web-apps-calm-flower-078db380f.yml` deploys `main` with `app_location: app`, `api_location: api`, and `output_location: dist`. It runs through Azure Static Web Apps source integration and requires the generated GitHub Actions deployment secret.
+The [Azure Static Web Apps workflow](../.github/workflows/azure-static-web-apps-calm-flower-078db380f.yml) deploys every push to `main` to production, including documentation changes. It also handles preview deployments for pull requests targeting `main`. The build uses `app_location: app`, `api_location: api`, and `output_location: dist`.
 
-The deployment has been smoke-tested against the public catalog and seeded team. Repository CI-equivalent checks (`npm run lint`, `npm run typecheck`, `npm run test`, and `npm run build`) pass.
+[Static Web Apps configuration](../app/public/staticwebapp.config.json) selects Node.js 22 for the managed Functions runtime. The API build bundles the code-based `app.http()` registrations into `api/dist/functions.js` as an ES module. The [frontend TypeScript configuration](../app/tsconfig.json) excludes tests so Oryx can build the app in isolation.
+
+Azure Static Web Apps source integration stores the deployment token in a GitHub Actions secret. The managed API uses `ADMIN_TOKEN`, `STORAGE_BACKEND=cosmos`, `COSMOS_ENDPOINT`, `COSMOS_KEY`, `COSMOS_DATABASE`, and `COSMOS_CONTAINER` in application settings. Keep the deployment token and application setting values out of source control. The production Cosmos container has been seeded with the catalog and sample team.
+
+To reproduce the [CI checks](../.github/workflows/ci.yml), run `npm ci`, `npm run lint`, `npm run typecheck`, `npm run test`, and `npm run build` with Node.js 22. After deployment, smoke-test the public catalog and seeded team without submitting player data.
 
 Remaining operator hardening includes replacing the shared admin token with Entra ID or Static Web Apps authentication, moving Cosmos from account keys to managed identity/data-plane RBAC, adding a custom domain and staging environment, and documenting backup/restore and token-rotation procedures.
 
 ## Monitoring and alerts
 
-The `songcollector-alerts` action group emails the signed-in Azure subscription owner. Metric alerts are configured for:
+Application Insights sends telemetry to the Log Analytics workspace above. `APPINSIGHTS_SAMPLING_PERCENTAGE` sets sampling to 25%. The `songcollector-alerts` action group emails the signed-in Azure subscription owner. Metric alerts are configured for:
 
 - more than five failed Application Insights requests in five minutes;
 - average Application Insights request duration above two seconds; and

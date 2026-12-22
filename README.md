@@ -1,61 +1,71 @@
 # SongCollector
 
-SongCollector is a production-shaped MVP for collecting youth-team walk-up song choices. Players can open a team link, browse a curated starter catalog, submit a YouTube-backed choice, and see the public lineup. Coaches can create teams, correct or remove submissions, copy setup details, and download CSV or text setup aids.
+SongCollector turns a youth team's walk-up song requests into a game-day setup sheet. Players use one team link to submit a song and an optional start time. Coaches review the lineup and download it as CSV or plain text.
 
-The repository is a TypeScript npm-workspace monorepo:
+**Status:** MVP deployed on Azure. Team boards are public, and coach tools use a shared admin token.
 
-- `app` — responsive React 19/Vite frontend
-- `api` — Azure Functions v4 API using code-based `app.http()` registration
-- `shared` — Zod contracts, timestamp/YouTube helpers, duplicate matching, and exporters
-- `data` — structurally validated starter catalog
-- `docs` — architecture, API, deployment, and BallparkDJ notes
+[Open SongCollector](https://calm-flower-078db380f.7.azurestaticapps.net/) · [Run locally](#run-locally) · [BallparkDJ setup](docs/ballparkdj.md) · [HTTP API](docs/api.md) · [Architecture and operations](docs/architecture.md)
 
-## Requirements
+![River City Comets team board showing three players' jersey numbers, song choices, artists, and start times](docs/team-board.png)
 
-- Node.js 22
-- npm 10 or newer
-- [Azure Functions Core Tools v4](https://learn.microsoft.com/azure/azure-functions/functions-run-local) for `npm run dev`
+*Local demo with a fictional team and players. Riley (#07) chose “We Will Rock You” starting at 0:05.*
 
-## Local setup
+## From team link to game day
+
+1. **Share the team link.** Create a team in **Coach admin** and select **Copy team link**. Anyone with the link can see the lineup and submit a choice.
+2. **Pick a song.** Players can paste a YouTube link or browse the catalog by genre, era, or vibe. SongCollector warns about repeat songs and asks for confirmation if a jersey number is already taken.
+3. **Review the lineup.** Coaches can preview a BallparkDJ CSV before importing it, correct or remove entries, and copy individual links. The [setup exports](docs/ballparkdj.md) are reference sheets, not verified BallparkDJ import files.
+
+## Run locally
+
+Use Node.js 22, npm 10 or newer, and [Azure Functions Core Tools v4](https://learn.microsoft.com/azure/azure-functions/functions-run-local). From the root of a fresh checkout, run these commands in PowerShell:
 
 ```powershell
-npm install
-Copy-Item api/local.settings.example.json api/local.settings.json
+npm ci
+Copy-Item .\api\local.settings.example.json .\api\local.settings.json
 ```
 
-Edit `api/local.settings.json` and replace `ADMIN_TOKEN` with a long random value. Then initialize the sample team and catalog:
+Replace `ADMIN_TOKEN` in `api/local.settings.json` with a long random value. The seed command reads the shell environment, not the Functions settings file. Match the example's local storage settings before starting the app:
 
 ```powershell
-$env:ADMIN_TOKEN='the-same-local-token'
+$env:STORAGE_BACKEND = 'local'
+$env:SONGCOLLECTOR_DATA_DIR = Join-Path $PWD '.local-data'
 npm run seed
 npm run dev
 ```
 
-Open `http://localhost:5173`. Vite proxies `/api` to Functions on `http://localhost:7071`. The local repository writes `.local-data/songcollector.json` atomically; this directory is ignored by Git.
+Open `http://localhost:5173/teams/arlington-sage-12u-purple` and select **Find a song** to try the sample team. To review your submission, open **Coach admin** and enter the token you set above.
 
-The root commands are:
+Vite proxies `/api` to Functions on `http://localhost:7071`. Local storage writes `.local-data/songcollector.json` atomically. Git ignores the data directory and `api/local.settings.json`.
+
+## Development
+
+This TypeScript monorepo uses npm workspaces. The [React 19 and Vite frontend](app) calls an [Azure Functions v4 API](api). The [shared package](shared) contains Zod contracts, YouTube and timestamp helpers, duplicate matching, and exporters.
+
+Run these commands from the repository root:
 
 ```text
-npm install       Install all workspace dependencies
+npm ci            Install locked workspace dependencies
 npm run dev       Start Vite and Azure Functions together
-npm run seed      Idempotently load songs and create the sample team
+npm run seed      Load songs and create the sample team if missing
 npm run lint      Run ESLint
 npm run typecheck Type-check every workspace
 npm run test      Run unit, API integration, repository, and React tests
 npm run build     Build the frontend, Functions bundle, and shared package
 ```
 
-`npm run seed` reads `data/songs.json`. Local storage already initializes its catalog from that file; seeding remains useful because it also creates `Arlington Sage 12U Purple`. With Cosmos selected, the command upserts the catalog into Cosmos and creates the sample team only when absent.
+Local storage initializes the catalog from [data/songs.json](data/songs.json). `npm run seed` validates and upserts the catalog into the selected backend (local or Cosmos) and creates `Arlington Sage 12U Purple` only if absent.
 
 ## Configuration
 
-Copy `.env.example` as a reference; Azure Functions reads values from `api/local.settings.json` locally and application settings in Azure.
+Use [.env.example](.env.example) as a reference. Azure Functions reads values from `api/local.settings.json` locally and application settings in Azure.
 
 | Setting | Required | Purpose |
 | --- | --- | --- |
 | `ADMIN_TOKEN` | For admin APIs | Shared MVP coach token. Missing means admin endpoints return a configuration error. |
 | `STORAGE_BACKEND` | No | `local` (default) or `cosmos`. |
 | `SONGCOLLECTOR_DATA_DIR` | Local only | Directory containing `songcollector.json`; defaults to `.local-data` relative to the process. |
+| `YOUTUBE_API_KEY` | No | Enables coach YouTube searches during import. Catalog matches and manual links work without it. |
 | `COSMOS_ENDPOINT` | Cosmos | Cosmos account endpoint. |
 | `COSMOS_KEY` | Cosmos | Cosmos account key. |
 | `COSMOS_DATABASE` | Cosmos | Database name. |
@@ -63,17 +73,9 @@ Copy `.env.example` as a reference; Azure Functions reads values from `api/local
 
 Selecting `cosmos` with any missing Cosmos setting fails explicitly. The application never silently falls back to local disk.
 
-## Production direction
+## Deployment
 
-The production deployment uses Azure Static Web Apps for `app` and its managed Functions API, with Node.js 22 configured by `app/public/staticwebapp.config.json`. The live site is `https://calm-flower-078db380f.7.azurestaticapps.net` in resource group `songcollector-prod-rg`; the Static Web App and Cosmos account are both named `songcollector527176`. Cosmos is serverless, single-region East US 2, and uses database `SongCollector`, container `items`, and partition key `/partitionKey`. The six application settings above are configured in the Static Web App/Functions environment, and the catalog/team seed has been loaded into Cosmos.
-
-The checked-in workflow at `.github/workflows/azure-static-web-apps-calm-flower-078db380f.yml` deploys on pushes to `main` with `app_location: app`, `api_location: api`, and `output_location: dist`. The API build produces an ESM `api/dist/functions.js` bundle for the Node 22 Functions runtime; the app production TypeScript config excludes test files so Oryx can build the frontend in isolation.
-
-The deployment workflow is created by Azure Static Web Apps source integration and uses the repository's GitHub Actions secret for the Static Web Apps deployment token. Keep that secret and all Azure app settings out of source control.
-
-### Production monitoring
-
-Application Insights (`songcollector527176-ai`) is connected to the 30-day, 0.023-GB/day quota Log Analytics workspace `songcollector527176-law`. Sampling is set to 25% through `APPINSIGHTS_SAMPLING_PERCENTAGE`. The `songcollector-alerts` action group emails the signed-in subscription owner when any of these rules fire: more than five failed API requests in five minutes, average API latency above two seconds, or any Cosmos DB HTTP 429 throttling. The subscription also has the `songcollector-15-monthly` Cost Management budget scoped to the production resource group.
+**Pushes to `main` deploy to production**, including documentation-only changes. See [Azure deployment](docs/architecture.md#azure-deployment-status) for the build, hosting, and Cosmos DB configuration and [monitoring and alerts](docs/architecture.md#monitoring-and-alerts) for thresholds and costs.
 
 ## Product and security notes
 
@@ -83,7 +85,6 @@ Application Insights (`songcollector527176-ai`) is connected to the 30-day, 0.02
 - YouTube previews create a `youtube-nocookie.com` iframe only after Play is pressed, do not autoplay, and retain an external YouTube link.
 - Song examples are starting points, not rankings, release claims, or content-safety certifications. Review every full track and timing before use.
 - SongCollector never downloads, proxies, caches, modifies, or redistributes audio.
-- CSV and text files are coach setup aids, not claimed to be verified BallparkDJ direct-import files. See [docs/ballparkdj.md](docs/ballparkdj.md).
 
 ## Troubleshooting
 
@@ -94,4 +95,6 @@ Application Insights (`songcollector527176-ai`) is connected to the 30-day, 0.02
 - **Cosmos partition errors:** recreate or migrate the container with partition key path `/partitionKey`; the path cannot be changed in place.
 - **A preview will not play:** embedding can be disabled by the uploader. Use the always-visible external YouTube link.
 
-See [docs/api.md](docs/api.md) for the HTTP contract and [docs/architecture.md](docs/architecture.md) for persistence and operations.
+## License
+
+[Apache License 2.0](LICENSE) covers the SongCollector code, not the music or videos linked from the catalog.
