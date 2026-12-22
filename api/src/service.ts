@@ -2,10 +2,13 @@ import {
   createSelectionSchema,
   ballparkImportCommitSchema,
   ballparkImportPreviewRequestSchema,
+  canonical,
   createTeamSchema,
   findDuplicateJersey,
   findDuplicateSong,
   GenericCsvExporter,
+  importMatches,
+  matchesCatalog,
   parseTimestamp,
   parseYouTubeUrl,
   normalizeImportText,
@@ -103,24 +106,29 @@ export class SongCollectorService {
     };
   }
 
-  async updateSelection(id: string, raw: unknown): Promise<{ selection: PlayerSelection; warnings: DuplicateWarning[] }> {
+  async updateSelection(id: string, raw: unknown, teamId?: string): Promise<{ selection: PlayerSelection; warnings: DuplicateWarning[] }> {
     const current = await this.repositories.selections.getById(id);
+    if (teamId !== undefined && current?.teamId !== teamId) {
+      throw new AppError(400, 'IMPORT_ROW_INVALID', 'The existing selection no longer belongs to this team.');
+    }
     if (!current) throw notFound('Selection');
     const input = updateSelectionSchema.parse(raw);
-    let song: Song | undefined;
-    if (input.songId) song = await this.getSong(input.songId);
+    const video = input.youtubeUrl !== undefined ? parseVideo(input.youtubeUrl) : undefined;
+    const source = input.songId ? await this.getSong(input.songId) : undefined;
+    const song = source && matchesCatalog(source, input.songTitle ?? source.title, input.artist ?? source.artist,
+      video?.videoId ?? source.youtubeVideoId) ? source : undefined;
     const next: PlayerSelection = {
       ...current,
       ...(input.playerName !== undefined && { playerName: input.playerName }),
       ...(input.jerseyNumber !== undefined && { jerseyNumber: input.jerseyNumber }),
       ...(input.songTitle !== undefined && { songTitle: input.songTitle }),
       ...(input.artist !== undefined && { artist: input.artist }),
-      ...(input.songId !== undefined && { songId: input.songId }),
       updatedAt: new Date().toISOString(),
     };
-    if (song) Object.assign(next, { songTitle: song.title, artist: song.artist, youtubeUrl: song.youtubeUrl, youtubeVideoId: song.youtubeVideoId, startTimeSeconds: input.startTime === undefined ? song.recommendedStartSeconds : parseStart(input.startTime) });
+    if (song) Object.assign(next, { songId: song.id, songTitle: song.title, artist: song.artist, youtubeUrl: song.youtubeUrl, youtubeVideoId: song.youtubeVideoId, startTimeSeconds: input.startTime === undefined ? song.recommendedStartSeconds : parseStart(input.startTime) });
     else {
-      if (input.youtubeUrl !== undefined) { const youtube = parseVideo(input.youtubeUrl); Object.assign(next, { youtubeUrl: youtube.url, youtubeVideoId: youtube.videoId }); }
+      if (video) Object.assign(next, { youtubeUrl: video.url, youtubeVideoId: video.videoId });
+      if (teamId !== undefined || next.songTitle !== current.songTitle || next.artist !== current.artist || next.youtubeVideoId !== current.youtubeVideoId) delete next.songId;
       if (Object.prototype.hasOwnProperty.call(input, 'startTime')) next.startTimeSeconds = parseStart(input.startTime);
     }
     const selections = await this.repositories.selections.listByTeam(current.teamId);
@@ -149,29 +157,54 @@ export class SongCollectorService {
     catch (error) { throw new AppError(400, 'INVALID_BALLPARKDJ_CSV', error instanceof Error ? error.message : 'Could not parse the BallparkDJ CSV.'); }
     const [songs, selections] = await Promise.all([this.repositories.songs.list(), this.repositories.selections.listByTeam(teamId)]);
     const jerseyCounts = new Map<string, number>();
-    for (const row of parsed) jerseyCounts.set(row.jerseyNumber, (jerseyCounts.get(row.jerseyNumber) ?? 0) + 1);
+    const nameCounts = new Map<string, number>();
+    for (const row of parsed) {
+      const jersey = canonical(row.jerseyNumber);
+      const name = normalizePlayerName(row.playerName);
+      if (jersey) jerseyCounts.set(jersey, (jerseyCounts.get(jersey) ?? 0) + 1);
+      if (name) nameCounts.set(name, (nameCounts.get(name) ?? 0) + 1);
+    }
+    const fields = createSelectionSchema.pick({ playerName: true, jerseyNumber: true, songTitle: true });
     const rows: BallparkImportPreviewRow[] = parsed.map((row) => {
       const issues = [...row.issues];
-      const exactSongMatches = songs.filter((song) => normalizeImportText(song.title) === normalizeImportText(row.songTitle));
-      const song = exactSongMatches.length === 1 ? exactSongMatches[0] : undefined;
-      if (!song) issues.push('No exact catalog title match; provide artist and a YouTube URL before importing.');
-      const normalizedPlayer = normalizePlayerName(row.playerName);
-      const existingByJersey = selections.find((selection) => selection.jerseyNumber === row.jerseyNumber);
-      const existingByName = selections.find((selection) => normalizePlayerName(selection.playerName) === normalizedPlayer);
-      const existing = existingByJersey ?? existingByName;
-      if (jerseyCounts.get(row.jerseyNumber) && (jerseyCounts.get(row.jerseyNumber) ?? 0) > 1) issues.push('This jersey number appears more than once in the import.');
-      if (existingByJersey && normalizePlayerName(existingByJersey.playerName) !== normalizedPlayer) issues.push(`Jersey #${row.jerseyNumber} is currently assigned to ${existingByJersey.playerName}; confirm the update carefully.`);
-      const status = row.issues.length > 0 ? 'invalid' : issues.some((issue) => issue.includes('appears more than once') || issue.includes('currently assigned')) ? 'conflict' : song ? 'matched' : 'unmatched';
+      const title = normalizeImportText(row.songTitle);
+      const exactSongMatches = songs.filter((song) => title && normalizeImportText(song.title) === title);
+      let song = exactSongMatches.length === 1 ? exactSongMatches[0] : undefined;
+      if (song) {
+        try {
+          if (parseYouTubeUrl(song.youtubeUrl).videoId !== song.youtubeVideoId || song.artist.length > 160 || song.title.length > 160) {
+            song = undefined;
+          }
+        } catch {
+          song = undefined;
+        }
+        if (!song) issues.push('The catalog recording needs correction. Enter the artist and link manually.');
+      }
+      const identity = fields.safeParse(row);
+      if (!identity.success) {
+        for (const issue of identity.error.issues) if (issue.code === 'too_big') issues.push(`${issue.path[0]}: ${issue.message}`);
+      }
+      const invalid = issues.length > 0;
+      if (exactSongMatches.length !== 1) issues.push('No unique catalog title match; provide artist and a YouTube URL before importing.');
+      const matches = importMatches(selections, row.playerName, row.jerseyNumber);
+      const repeatedJersey = (jerseyCounts.get(canonical(row.jerseyNumber)) ?? 0) > 1;
+      const repeatedName = (nameCounts.get(normalizePlayerName(row.playerName)) ?? 0) > 1;
+      if (repeatedJersey) issues.push('This jersey number appears more than once in the import.');
+      if (repeatedName) issues.push('This player name appears more than once in the import.');
+      if (matches.length) issues.push('Check the saved choices before selecting Update.');
+      const status = invalid ? 'invalid' : repeatedJersey || repeatedName || matches.length ? 'conflict' : song ? 'matched' : 'unmatched';
       return {
         rowId: row.rowId, lineNumber: row.lineNumber, playerName: row.playerName, jerseyNumber: row.jerseyNumber, songTitle: row.songTitle,
-        startTimeSeconds: row.startTimeSeconds, songLength: row.songLength, songOverlap: row.songOverlap,
+        startTimeSeconds: row.startTimeSeconds, invalidStartTime: row.invalidStartTime, recommendedStartSeconds: song?.recommendedStartSeconds,
+        songLength: row.songLength, songOverlap: row.songOverlap,
         artist: song?.artist, youtubeUrl: song?.youtubeUrl, songId: song?.id,
-        existingSelectionId: existing?.id, existingPlayerName: existing?.playerName,
-        status, issues, action: status === 'matched' ? (existing ? 'update' : 'create') : 'skip',
+        matchingSelectionIds: matches.map((match) => match.id),
+        existingSelectionId: matches.length === 1 ? matches[0]?.id : undefined,
+        status, issues, action: status === 'matched' ? 'create' : 'skip',
       };
     });
     return {
-      rows,
+      rows, selections,
       matched: rows.filter((row) => row.status === 'matched').length,
       unmatched: rows.filter((row) => row.status === 'unmatched').length,
       conflicts: rows.filter((row) => row.status === 'conflict' || row.status === 'invalid').length,
@@ -182,26 +215,40 @@ export class SongCollectorService {
     await this.getTeam(teamId);
     const input = ballparkImportCommitSchema.parse(raw);
     const result: BallparkImportCommitResult = { created: 0, updated: 0, skipped: 0, failed: [] };
+    const targets = new Map<string, number>();
+    for (const row of input.rows) {
+      if (row.action === 'update' && row.existingSelectionId) {
+        targets.set(row.existingSelectionId, (targets.get(row.existingSelectionId) ?? 0) + 1);
+      }
+    }
     for (const row of input.rows) {
       if (row.action === 'skip') { result.skipped += 1; continue; }
       if (!row.artist || !row.youtubeUrl) { result.failed.push({ rowId: row.rowId, message: 'Artist and a YouTube URL are required for this row.' }); continue; }
       try {
-        const values = {
-          playerName: row.playerName, jerseyNumber: row.jerseyNumber, songTitle: row.songTitle, artist: row.artist,
-          youtubeUrl: row.youtubeUrl, startTime: row.startTime, songId: row.songId, allowDuplicateJersey: row.allowDuplicateJersey,
-        };
+        // Validate full writes per row, including updates, before resolving catalog metadata.
+        const values = createSelectionSchema.parse({ ...row, startTime: row.startTime });
         if (row.action === 'update') {
           if (!row.existingSelectionId) throw new AppError(400, 'IMPORT_ROW_INVALID', 'Choose an existing selection before updating this row.');
-          const existing = await this.repositories.selections.getById(row.existingSelectionId);
-          if (!existing || existing.teamId !== teamId) throw new AppError(400, 'IMPORT_ROW_INVALID', 'The existing selection no longer belongs to this team.');
-          await this.updateSelection(existing.id, values);
+          if (targets.get(row.existingSelectionId) !== 1) throw new AppError(400, 'IMPORT_ROW_INVALID', 'Multiple rows target this selection. Choose only one update.');
+          await this.updateSelection(row.existingSelectionId, values, teamId);
           result.updated += 1;
         } else {
+          if (values.songId) {
+            const song = await this.getSong(values.songId);
+            if (!matchesCatalog(song, values.songTitle, values.artist, parseVideo(values.youtubeUrl).videoId)) delete values.songId;
+          }
           await this.createSelection(teamId, values);
           result.created += 1;
         }
       } catch (error) {
-        result.failed.push({ rowId: row.rowId, message: error instanceof Error ? error.message : 'Could not import this row.' });
+        if (error instanceof ZodError) {
+          result.failed.push({ rowId: row.rowId, message: error.issues.map((issue) => `${issue.path.join('.')}: ${issue.message}`).join(' ') });
+        } else if (error instanceof AppError && error.status < 500) {
+          result.failed.push({ rowId: row.rowId, message: Object.values(error.fieldErrors ?? {}).flat().join(' ') || error.message });
+        } else {
+          // A storage error can occur after persistence. Never label an uncertain write safe to replay.
+          throw error;
+        }
       }
     }
     return result;

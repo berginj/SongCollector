@@ -1,15 +1,37 @@
-import { useState, type FormEvent } from 'react';
+import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
+import { api } from '../api';
+import { Playlist } from '../components/Playlist';
+import { ErrorMessage, Loading } from '../components/Status';
+import { TeamEntry } from '../components/TeamEntry';
+import { useLoad } from '../hooks';
+import record from '../ballpark-record.svg';
 
 export function HomePage() {
-  const [slug, setSlug] = useState(''); const navigate = useNavigate();
-  const openTeam = (event: FormEvent) => { event.preventDefault(); const normalized = slug.trim().toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, ''); if (normalized) navigate(`/teams/${normalized}`); };
-  return <>
-    <section className="hero"><div className="eyebrow">Walk-up music, organized</div><h1>Every player. One clean lineup.</h1><p>Collect walk-up song choices, spot mix-ups, and hand coaches a game-day-ready setup sheet.</p><div className="hero-actions"><Link className="button primary" to="/discover">Explore song ideas</Link><a className="button ghost" href="#find-team">Find my team</a></div></section>
-    <section className="home-grid" id="find-team">
-      <article className="card feature-card"><span className="step">01</span><h2>Open your team</h2><p>Use the team link from your coach, or enter its short name.</p><form onSubmit={openTeam}><label htmlFor="team-slug">Team short name</label><div className="inline-form"><input id="team-slug" value={slug} onChange={(event) => setSlug(event.target.value)} placeholder="arlington-sage-12u-purple" required /><button className="button primary">Go</button></div></form></article>
-      <article className="card feature-card"><span className="step">02</span><h2>Need inspiration?</h2><p>Browse a modest starter catalog by genre, era, or game-day vibe. Every choice still needs review.</p><Link className="text-link" to="/discover">Browse the catalog →</Link></article>
-      <article className="card feature-card"><span className="step">Coach</span><h2>Manage the lineup</h2><p>Create teams, correct entries, copy setup details, and export the complete list.</p><Link className="text-link" to="/admin">Open coach admin →</Link></article>
+  const [team, setTeam] = useState('');
+  const navigate = useNavigate();
+  const { loading, data, error } = useLoad(api.songs, []);
+
+  return <div className="page home">
+    <section className="team-finder" id="find-team">
+      <div>
+        <h1>Pick your <span>walk-up song.</span></h1>
+        <p>Enter the short name from your coach’s team link.</p>
+        <TeamEntry name={team} onChange={setTeam} action="Find my team" onSubmit={(slug) => navigate(`/teams/${slug}`)} />
+      </div>
+      <img src={record} alt="" width="440" height="320" />
     </section>
-  </>;
+    <section className="song-ideas">
+      <div className="browser-title">
+        <h2>Song ideas</h2>
+        <Link className="text-link" to="/discover">Browse all songs <span aria-hidden="true">→</span></Link>
+      </div>
+      {loading ? <Loading label="Loading songs…" /> : error ? <ErrorMessage message={error} /> :
+        data?.length ? <>
+          <p>Review the full track with a coach or guardian before choosing.</p>
+          <Playlist songs={data.slice(0, 3)} initialTeam={team} />
+        </> : <p>Open your team to submit a YouTube link.</p>}
+    </section>
+    <p className="coach-link">Coaching a team? <Link className="text-link" to="/admin">Create a team or manage the lineup</Link></p>
+  </div>;
 }

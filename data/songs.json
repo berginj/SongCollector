@@ -22,5 +22,6 @@
   {"id":"counting-stars","title":"Counting Stars","artist":"OneRepublic","youtubeUrl":"https://www.youtube.com/watch?v=hT_nvWreIhg","youtubeVideoId":"hT_nvWreIhg","recommendedStartSeconds":44,"genres":["Pop","Rock"],"eras":["2010s"],"vibes":["Upbeat"],"requiresReview":true},
   {"id":"geronimo","title":"Geronimo","artist":"Sheppard","youtubeUrl":"https://www.youtube.com/watch?v=UL_EXAyGCkw","youtubeVideoId":"UL_EXAyGCkw","recommendedStartSeconds":36,"genres":["Pop"],"eras":["2010s"],"vibes":["Anthem","Fun"],"requiresReview":true},
   {"id":"roar","title":"Roar","artist":"Katy Perry","youtubeUrl":"https://www.youtube.com/watch?v=CevxZvSJLk8","youtubeVideoId":"CevxZvSJLk8","recommendedStartSeconds":46,"genres":["Pop"],"eras":["2010s"],"vibes":["Bold","Motivational"],"requiresReview":true},
+  {"id":"doomsday-holiday","title":"DOOMSDAY HOLIDAY","artist":"NOT A TOY","youtubeUrl":"https://www.youtube.com/watch?v=t6KYG4b78No","youtubeVideoId":"t6KYG4b78No","genres":[],"eras":["2020s"],"vibes":[],"requiresReview":true},
   {"id":"high-hopes","title":"High Hopes","artist":"Panic! At The Disco","youtubeUrl":"https://www.youtube.com/watch?v=IPXIgEAGe4U","youtubeVideoId":"IPXIgEAGe4U","recommendedStartSeconds":30,"genres":["Pop","Rock"],"eras":["2010s"],"vibes":["Anthem","Motivational"],"requiresReview":true}
 ]

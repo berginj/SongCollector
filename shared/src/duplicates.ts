@@ -1,6 +1,6 @@
 import type { PlayerSelection } from './models.js';
 
-const canonical = (value: string) => value.trim().toLocaleLowerCase().replace(/\s+/g, ' ');
+export const canonical = (value: string) => value.trim().toLocaleLowerCase().replace(/\s+/g, ' ');
 
 export function findDuplicateSong(
   selections: PlayerSelection[],

@@ -79,24 +79,32 @@ export const updateSelectionSchema = z.object({
 }).refine((value) => Object.keys(value).some((key) => key !== 'allowDuplicateJersey'), 'Provide at least one field.');
 
 export const ballparkImportActionSchema = z.enum(['create', 'update', 'skip']);
-export const ballparkImportCommitRowSchema = z.object({
-  rowId: z.string().min(1),
-  existingSelectionId: z.string().uuid().optional(),
-  action: ballparkImportActionSchema,
-  playerName: z.string().trim().min(1).max(100),
-  jerseyNumber: z.string().trim().min(1).max(12),
-  songTitle: z.string().trim().min(1).max(160),
-  artist: optionalTrimmed,
-  youtubeUrl: optionalTrimmed,
-  startTime: optionalTrimmed,
-  songId: optionalTrimmed,
-  allowDuplicateJersey: z.boolean().optional().default(false),
-});
+export const maxImportRows = 250;
+export const maxImportBytes = 2_000_000;
+const importRowId = z.string().trim().min(1);
+export const ballparkImportCommitRowSchema = z.discriminatedUnion('action', [
+  z.object({ rowId: importRowId, action: z.literal('skip') }),
+  z.object({
+    rowId: importRowId,
+    existingSelectionId: z.string().uuid().optional(),
+    action: z.enum(['create', 'update']),
+    playerName: z.string(),
+    jerseyNumber: z.string(),
+    songTitle: z.string(),
+    artist: optionalTrimmed,
+    youtubeUrl: optionalTrimmed,
+    startTime: optionalTrimmed,
+    songId: optionalTrimmed,
+    allowDuplicateJersey: z.boolean().optional().default(false),
+  }),
+]);
 export const ballparkImportCommitSchema = z.object({
-  rows: z.array(ballparkImportCommitRowSchema).min(1).max(250),
+  rows: z.array(ballparkImportCommitRowSchema).min(1).max(maxImportRows)
+    .refine((rows) => new Set(rows.map((row) => row.rowId)).size === rows.length, 'Use unique row IDs.'),
 });
 export const ballparkImportPreviewRequestSchema = z.object({
-  csv: z.string().trim().min(1).max(2_000_000),
+  csv: z.string().refine((csv) => new TextEncoder().encode(csv).length <= maxImportBytes, 'CSV exceeds 2 MB.')
+    .refine((csv) => csv.trim().length > 0, 'Provide a CSV file.'),
 });
 
 export type Team = z.infer<typeof teamSchema>;
@@ -116,13 +124,15 @@ export interface BallparkImportPreviewRow {
   jerseyNumber: string;
   songTitle: string;
   startTimeSeconds?: number;
+  invalidStartTime?: string;
+  recommendedStartSeconds?: number;
   songLength?: string;
   songOverlap?: string;
   artist?: string;
   youtubeUrl?: string;
   songId?: string;
   existingSelectionId?: string;
-  existingPlayerName?: string;
+  matchingSelectionIds: string[];
   status: BallparkImportStatus;
   issues: string[];
   action: BallparkImportAction;
@@ -130,6 +140,7 @@ export interface BallparkImportPreviewRow {
 
 export interface BallparkImportPreview {
   rows: BallparkImportPreviewRow[];
+  selections: PlayerSelection[];
   matched: number;
   unmatched: number;
   conflicts: number;

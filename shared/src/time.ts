@@ -4,7 +4,9 @@ export function parseTimestamp(value: string | undefined): number | undefined {
   if (value === undefined || value.trim() === '') return undefined;
   const match = TIMESTAMP_PATTERN.exec(value.trim());
   if (!match) throw new Error('Start time must use m:ss with seconds from 00 to 59.');
-  return Number(match[1]) * 60 + Number(match[2]);
+  const seconds = Number(match[1]) * 60 + Number(match[2]);
+  if (!Number.isSafeInteger(seconds)) throw new Error('Start time is too large.');
+  return seconds;
 }
 
 export function formatTimestamp(seconds: number | undefined): string {

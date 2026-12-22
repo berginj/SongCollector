@@ -80,7 +80,8 @@ Application Insights (`songcollector527176-ai`) is connected to the 30-day, 0.02
 - The admin token is sent only in `X-Admin-Token`. The UI holds it in React memory: never source code, URLs, local storage, cookies, or application records.
 - The shared token is an MVP control. Replace it with Microsoft Entra ID or Static Web Apps authentication before wider multi-coach use.
 - Local JSON is for one local API process. Use Cosmos for concurrent production writes.
-- YouTube previews create a `youtube-nocookie.com` iframe only after Play is pressed, do not autoplay, and retain an external YouTube link.
+- YouTube previews create a `youtube-nocookie.com` iframe only after Play is pressed, do not autoplay, and open external links at the current cue. Changing the cue or recording resets the preview.
+- The [coach import workflow](docs/ballparkdj.md) previews BallparkDJ CSVs without writing. Existing and ambiguous choices default to Skip. Updates target one saved selection; only confirmed failures can be retried in place.
 - Song examples are starting points, not rankings, release claims, or content-safety certifications. Review every full track and timing before use.
 - SongCollector never downloads, proxies, caches, modifies, or redistributes audio.
 - CSV and text files are coach setup aids, not claimed to be verified BallparkDJ direct-import files. See [docs/ballparkdj.md](docs/ballparkdj.md).

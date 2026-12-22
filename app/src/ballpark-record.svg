@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 440 320" fill="none">
+  <path d="M220 305 56 141Q220-54 384 141Z" fill="#422484" stroke="#8962da" stroke-width="2"/>
+  <path d="M220 305 25 110M220 305 415 110" stroke="#c3adef" stroke-width="2"/>
+  <path d="m220 70 117 117-117 118-117-118Z" stroke="#c3adef" stroke-width="2"/>
+  <path d="m103 175 12 12-12 12-12-12zm234 0 12 12-12 12-12-12zm-128 120h22v12l-11 9-11-9z" fill="#fbfaf7"/>
+  <path d="M5 153v8m12-21v34m12-23v12m12-37v62m12-48v34m12-19v4m12-49v94m12-75v56m262-60v64m12-79v94m12-55v16m12-33v50m12-62v74m12-44v14m12-26v38m12-24v10" stroke="#d7f04b" stroke-width="5" stroke-linecap="round"/>
+  <g transform="translate(220 151) rotate(-24)">
+    <circle r="132" fill="#1d103e" stroke="#aa89fd" stroke-width="3"/>
+    <g stroke="#6543ad" stroke-width="1.6">
+      <circle r="124"/><circle r="118"/><circle r="112"/><circle r="106"/>
+      <circle r="96"/><circle r="90"/><circle r="84"/><circle r="78"/><circle r="68"/>
+    </g>
+    <path d="M-26-128A131 131 0 0 1 38-125L0 0ZM26 128A131 131 0 0 1-38 125L0 0Z" fill="#b594ff" opacity=".22"/>
+    <path d="M-39-111A118 118 0 0 1 17-117M39 111A118 118 0 0 1-17 117" stroke="#c5adff" stroke-width="3" stroke-linecap="round"/>
+    <circle r="60" fill="#d7f04b"/>
+    <g stroke="#2c185d" stroke-width="2.6" stroke-linecap="round">
+      <path d="M-39-46Q-4 0-39 46M39-46Q4 0 39 46"/>
+      <path id="stitches" d="m-40-37 9-4m-4 13 10-5m-6 14 10-4m-7 13 10-2m-9 12h10m-11 10 10 2m-13 7 10 4m-14 5 10 5m-15 4 9 4"/>
+      <use href="#stitches" transform="scale(-1 1)"/>
+    </g>
+    <circle r="6" fill="#1d103e"/>
+  </g>
+  <path d="m76 39 5 14 14 5-14 5-5 14-5-14-14-5 14-5zm290 179 4 12 12 4-12 4-4 12-4-12-12-4 12-4z" fill="#d7f04b"/>
+  <path d="m355 31 3 9 9 3-9 3-3 9-3-9-9-3 9-3zM89 239l3 9 9 3-9 3-3 9-3-9-9-3 9-3z" fill="#fbfaf7"/>
+</svg>

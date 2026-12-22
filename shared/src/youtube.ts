@@ -3,6 +3,13 @@ const ALLOWED_HOSTS = new Set(['youtube.com', 'www.youtube.com', 'm.youtube.com'
 
 export interface YouTubeVideo { videoId: string; url: string }
 
+export function youtubeAt(url: string, startSeconds?: number): string {
+  if (startSeconds === undefined) return url;
+  const link = new URL(url);
+  link.searchParams.set('t', `${startSeconds}s`);
+  return link.href;
+}
+
 export function parseYouTubeUrl(value: string): YouTubeVideo {
   let url: URL;
   try { url = new URL(value); } catch { throw new Error('Enter a valid YouTube URL.'); }
